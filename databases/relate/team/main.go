@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 
@@ -20,6 +21,8 @@ CREATE (ada:Person {name: 'Ada', role: 'engineer'}),
        (ada)-[:KNOWS]->(grace)
 `
 
+const roleOf = "MATCH (p:Person {name: $name}) RETURN p.role AS role"
+
 func main() {
 	db, err := relate.Open(":memory:")
 	if err != nil {
@@ -35,24 +38,19 @@ func main() {
 		log.Fatal(err)
 	}
 
-	result, err := conn.QueryParams(
-		"MATCH (p:Person)-[w:WORKS_ON]->(:Project {name: $project}) "+
-			"RETURN p.name AS name, w.since AS since ORDER BY since",
-		map[string]any{"project": "relate"},
-	)
-	if err != nil {
-		log.Fatal(err)
+	_, err = conn.Query(roleOf)
+	var e *relate.Error
+	if errors.As(err, &e) {
+		fmt.Println(e.Message)
+		fmt.Println("GQLStatus:", e.GQLStatus)
+		fmt.Println("Code:", e.Code)
+		fmt.Println("Stage:", e.Stage)
+		fmt.Println("Retryable:", e.Retryable)
 	}
-	fmt.Println(result.Columns)
-	for i, value := range result.Rows[0] {
-		fmt.Printf("%s %T\n", result.Columns[i], value)
-	}
-	fmt.Println("query type:", result.QueryType)
 
-	write, err := conn.Query("MATCH (n:Person {name: 'Noor'}) SET n.role = 'lead'")
+	result, err := conn.QueryParams(roleOf, map[string]any{"name": "Noor"})
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("query type:", write.QueryType)
-	fmt.Println("properties set:", write.Stats.PropertiesSet)
+	fmt.Println(result.Rows[0][0])
 }
