@@ -20,14 +20,6 @@ CREATE (ada:Person {name: 'Ada', role: 'engineer'}),
        (ada)-[:KNOWS]->(grace)
 `
 
-func count(conn *relate.Connection, label string) int64 {
-	result, err := conn.Query("MATCH (n:" + label + ") RETURN count(n) AS n")
-	if err != nil {
-		log.Fatal(err)
-	}
-	return result.Rows[0][0].(int64)
-}
-
 func main() {
 	db, err := relate.Open(":memory:")
 	if err != nil {
@@ -43,30 +35,24 @@ func main() {
 		log.Fatal(err)
 	}
 
-	if err := conn.Begin(); err != nil {
-		log.Fatal(err)
-	}
-	_, err = conn.Query("MATCH (tck:Project {name: 'opencypher-tck'}) " +
-		"CREATE (:Person {name: 'Lin', role: 'engineer'})-[:WORKS_ON {since: 2026}]->(tck)")
+	result, err := conn.QueryParams(
+		"MATCH (p:Person)-[w:WORKS_ON]->(:Project {name: $project}) "+
+			"RETURN p.name AS name, w.since AS since ORDER BY since",
+		map[string]any{"project": "relate"},
+	)
 	if err != nil {
 		log.Fatal(err)
 	}
-	bookmark, err := conn.Commit()
-	if err != nil {
-		log.Fatal(err)
+	fmt.Println(result.Columns)
+	for i, value := range result.Rows[0] {
+		fmt.Printf("%s %T\n", result.Columns[i], value)
 	}
-	fmt.Println("committed:", bookmark != "")
-	fmt.Println("people after commit:", count(conn, "Person"))
+	fmt.Println("query type:", result.QueryType)
 
-	if err := conn.Begin(); err != nil {
+	write, err := conn.Query("MATCH (n:Person {name: 'Noor'}) SET n.role = 'lead'")
+	if err != nil {
 		log.Fatal(err)
 	}
-	if _, err := conn.Query("MATCH (p:Project) DETACH DELETE p"); err != nil {
-		log.Fatal(err)
-	}
-	fmt.Println("projects inside the transaction:", count(conn, "Project"))
-	if err := conn.Rollback(); err != nil {
-		log.Fatal(err)
-	}
-	fmt.Println("projects after rollback:", count(conn, "Project"))
+	fmt.Println("query type:", write.QueryType)
+	fmt.Println("properties set:", write.Stats.PropertiesSet)
 }
