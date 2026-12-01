@@ -20,6 +20,12 @@ CREATE (ada:Person {name: 'Ada', role: 'engineer'}),
        (ada)-[:KNOWS]->(grace)
 `
 
+const teamOf = `
+MATCH (p:Person)-[w:WORKS_ON]->(:Project {name: $project})
+RETURN p.name AS name, w.since AS since
+ORDER BY since
+`
+
 func main() {
 	db, err := relate.Open(":memory:")
 	if err != nil {
@@ -31,11 +37,20 @@ func main() {
 		log.Fatal(err)
 	}
 	defer conn.Close()
-
-	result, err := conn.Query(team)
-	if err != nil {
+	if _, err := conn.Query(team); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("nodes created:", result.Stats.NodesCreated)
-	fmt.Println("relationships created:", result.Stats.RelationshipsCreated)
+
+	for _, project := range []string{"relate", "opencypher-tck"} {
+		fmt.Println(project)
+		result, err := conn.QueryParams(teamOf, map[string]any{"project": project})
+		if err != nil {
+			log.Fatal(err)
+		}
+		for _, row := range result.Rows {
+			name := row[0].(string)
+			since := row[1].(int64)
+			fmt.Println(" ", name, "since", since)
+		}
+	}
 }
